@@ -6,6 +6,7 @@ interface Entry<T> {
 /** Small TTL cache; oldest entries are evicted once it outgrows `limit`. */
 export class TtlCache<T> {
   private readonly store = new Map<string, Entry<T>>();
+  private readonly pending = new Map<string, Promise<T>>();
   private readonly ttlMs: number;
   private readonly limit: number;
 
@@ -36,9 +37,23 @@ export class TtlCache<T> {
     return value;
   }
 
+  /** Concurrent misses on the same key share one `load()`, not one each. */
   async wrap(key: string, load: () => Promise<T>): Promise<T> {
     const hit = this.get(key);
     if (hit !== undefined) return hit;
-    return this.set(key, await load());
+    const already = this.pending.get(key);
+    if (already) return already;
+    const building = load().then(
+      (value) => {
+        this.pending.delete(key);
+        return this.set(key, value);
+      },
+      (problem) => {
+        this.pending.delete(key);
+        throw problem;
+      },
+    );
+    this.pending.set(key, building);
+    return building;
   }
 }

@@ -1,5 +1,5 @@
 import type { ProviderId } from './types.ts';
-import { blendVariant, MAX_BLEND, selectionOf, type BlendPart } from './blend.ts';
+import { blendVariant, selectionOf, type BlendPart } from './blend.ts';
 
 /**
  * What the music picker has selected but not yet played. Genres, decades and
@@ -37,7 +37,7 @@ export function toggleTag(draft: Draft, part: BlendPart): Draft {
   if (draft.parts.some((entry) => same(entry, part))) {
     return { kind: 'mix', parts: draft.parts.filter((entry) => !same(entry, part)) };
   }
-  return draft.parts.length >= MAX_BLEND ? draft : { kind: 'mix', parts: [...draft.parts, part] };
+  return { kind: 'mix', parts: [...draft.parts, part] };
 }
 
 /** Whether a chip is lit. Global hits is also lit when nothing at all is picked, since that is what plays. */

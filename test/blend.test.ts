@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { blendLabel, blendVariant, crossLabel, MAX_BLEND, mixLabel, parseBlend, selectionOf } from '../shared/blend.ts';
+import { blendLabel, blendVariant, crossLabel, mixLabel, parseBlend, selectionOf } from '../shared/blend.ts';
 
 test('a blend variant round-trips and is the same whatever order it was picked in', () => {
   const variant = blendVariant([
@@ -25,9 +25,9 @@ test('parsing drops anything that is not a chart or decade id, and duplicates', 
   assert.deepEqual(parseBlend(''), []);
 });
 
-test('a blend never holds more than the cap', () => {
+test('a blend holds as many parts as were picked, uncapped', () => {
   const many = Array.from({ length: 20 }, (_, index) => `charts:${index}`).join(',');
-  assert.equal(parseBlend(many).length, MAX_BLEND);
+  assert.equal(parseBlend(many).length, 20);
 });
 
 test('the current pick becomes the starting selection', () => {

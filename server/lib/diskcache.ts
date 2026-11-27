@@ -30,6 +30,7 @@ export class DiskCache<T> {
   private readonly ttlMs: number;
   private readonly keep: (value: T) => boolean;
   private readonly memory: TtlCache<T>;
+  private readonly pending = new Map<string, Promise<T>>();
 
   /** `keep` decides whether a fresh result is worth remembering; an empty list from a rate limit is not. */
   constructor(namespace: string, ttlMs: number, keep: (value: T) => boolean = () => true, memoryLimit = 40) {
@@ -39,6 +40,7 @@ export class DiskCache<T> {
     this.memory = new TtlCache<T>(ttlMs, memoryLimit);
   }
 
+  /** Concurrent misses on the same key share one `load()`, not one each. */
   async wrap(key: string, load: () => Promise<T>): Promise<T> {
     const hot = this.memory.get(key);
     if (hot !== undefined) return hot;
@@ -46,11 +48,23 @@ export class DiskCache<T> {
     const row = selectEntry.get(this.namespace, key, Date.now()) as { value: string } | undefined;
     if (row) return this.memory.set(key, JSON.parse(row.value) as T);
 
-    const fresh = await load();
-    if (this.keep(fresh)) {
-      upsertEntry.run(this.namespace, key, JSON.stringify(fresh), Date.now() + this.ttlMs);
-      this.memory.set(key, fresh);
-    }
-    return fresh;
+    const already = this.pending.get(key);
+    if (already) return already;
+    const building = load().then(
+      (fresh) => {
+        this.pending.delete(key);
+        if (this.keep(fresh)) {
+          upsertEntry.run(this.namespace, key, JSON.stringify(fresh), Date.now() + this.ttlMs);
+          this.memory.set(key, fresh);
+        }
+        return fresh;
+      },
+      (problem) => {
+        this.pending.delete(key);
+        throw problem;
+      },
+    );
+    this.pending.set(key, building);
+    return building;
   }
 }

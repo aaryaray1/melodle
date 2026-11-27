@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Me, ProviderId, VariantOption } from '../../shared/types.ts';
-import { MAX_BLEND, type BlendPart } from '../../shared/blend.ts';
+import type { BlendPart } from '../../shared/blend.ts';
 import { draftOf, isPicked, sameTarget, targetOf, toggleHistory, toggleTag, type Draft } from '../../shared/selection.ts';
 import { api } from '../lib/api.ts';
 import { PartyPanel } from './PartyPanel.tsx';
@@ -426,9 +426,7 @@ export function SourceSheet({
               ? 'Your own listening, on its own.'
               : picks.length === 0
                 ? 'Nothing picked: global hits.'
-                : picks.length >= MAX_BLEND
-                  ? `That's the most you can mix: ${MAX_BLEND}.`
-                  : 'Genres and decades narrow each other; a language adds its songs on top.'}
+                : 'Genres and decades narrow each other; a language adds its songs on top.'}
           </p>
           <button type="button" className="button button-primary" onClick={playDraft}>
             Play

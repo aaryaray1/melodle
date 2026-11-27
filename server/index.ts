@@ -3,6 +3,9 @@ import { env, hasEphemeralSecret } from './lib/env.ts';
 import { app } from './app.ts';
 import { warmUp } from './lib/warmup.ts';
 
+/** Under each list's 24h disk-cache TTL, so a cold entry is always refreshed in the background first. */
+const WARM_AGAIN_MS = 60 * 60 * 1000;
+
 function lanAddresses(): string[] {
   const found: string[] = [];
   for (const entries of Object.values(networkInterfaces())) {
@@ -28,5 +31,18 @@ app.listen(env.port, env.host, () => {
   if (hasEphemeralSecret) {
     console.log('[melodle] SESSION_SECRET is unset, so connections drop on restart');
   }
-  if (env.isProduction) void warmUp();
+  if (env.isProduction) {
+    void warmUp();
+    // The server stays up for days; each list's disk cache expires in 24h with
+    // nothing to refresh it, so without this the next real player after that
+    // pays for a full cold rebuild, well past what the client waits for.
+    let warming = false;
+    setInterval(() => {
+      if (warming) return;
+      warming = true;
+      void warmUp().finally(() => {
+        warming = false;
+      });
+    }, WARM_AGAIN_MS);
+  }
 });

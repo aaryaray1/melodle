@@ -8,9 +8,6 @@ export interface BlendPart {
   id: string;
 }
 
-/** Each part is its own few Deezer calls on a cold cache; this keeps the first load sane. */
-export const MAX_BLEND = 10;
-
 const PART = /^(charts:\d{1,6}|decades:\d{4}s|lang:[a-z]{2})$/;
 
 export function parseBlend(variant: string): BlendPart[] {
@@ -22,7 +19,6 @@ export function parseBlend(variant: string): BlendPart[] {
     seen.add(value);
     const [source, id] = value.split(':') as [BlendPart['source'], string];
     parts.push({ source, id });
-    if (parts.length >= MAX_BLEND) break;
   }
   return parts;
 }
