@@ -166,9 +166,16 @@ export class AudioEngine {
   }
 }
 
-/** Slicing is pure maths on a decoded buffer, so switching mode needs no refetch. */
-export function clipFor(buffer: AudioBuffer, mode: StartMode): LoadedClip {
-  const start = mode === 'hook' ? findHook(buffer, WINDOW_SECONDS) : findEntryPoint(buffer, WINDOW_SECONDS);
+/**
+ * Slicing is pure maths on a decoded buffer, so switching mode needs no refetch.
+ * `findEntryPoint` skips a preview's own fade-in on the assumption the real
+ * opening is not in the audio at all; a fetched song start already *is* the
+ * real opening (ffmpeg trimmed its leading silence), so skipping ahead again
+ * would undo the point of fetching it.
+ */
+export function clipFor(buffer: AudioBuffer, mode: StartMode, kind: 'preview' | 'intro' = 'preview'): LoadedClip {
+  const start =
+    mode === 'hook' ? findHook(buffer, WINDOW_SECONDS) : kind === 'intro' ? 0 : findEntryPoint(buffer, WINDOW_SECONDS);
   return { buffer, start, peaks: peaksForWindow(buffer, start, WINDOW_SECONDS, COLUMNS) };
 }
 

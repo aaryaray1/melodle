@@ -100,6 +100,7 @@ export function useGame(account: AccountApi): Game {
   const [poolSlow, setPoolSlow] = useState(false);
   const [poolAttempt, setPoolAttempt] = useState(0);
   const [decoded, setDecoded] = useState<AudioBuffer | null>(null);
+  const [decodedKind, setDecodedKind] = useState<'preview' | 'intro'>('preview');
   const [clipError, setClipError] = useState<string | null>(null);
   const [introMissing, setIntroMissing] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -229,22 +230,28 @@ export function useGame(account: AccountApi): Game {
     engine.stop();
     setPlaying(false);
     loadingClip.current = true;
-    const preview = () => engine.load(answerId, controller.signal);
+    const preview = (): Promise<{ buffer: AudioBuffer; kind: 'preview' }> =>
+      engine.load(answerId, controller.signal).then((buffer) => ({ buffer, kind: 'preview' }));
     // However the song start fails or stalls, the preview takes over within 12s.
     const introSignal =
       typeof AbortSignal.any === 'function'
         ? AbortSignal.any([controller.signal, AbortSignal.timeout(INTRO_PATIENCE_MS)])
         : controller.signal;
     const load = wantIntro
-      ? engine.load(answerId, introSignal, 'intro').catch((problem: unknown) => {
-          if (controller.signal.aborted) throw problem;
-          setIntroMissing(true);
-          return preview();
-        })
+      ? engine
+          .load(answerId, introSignal, 'intro')
+          .then((buffer) => ({ buffer, kind: 'intro' as const }))
+          .catch((problem: unknown) => {
+            if (controller.signal.aborted) throw problem;
+            setIntroMissing(true);
+            return preview();
+          })
       : preview();
     load
-      .then((buffer) => {
-        if (!controller.signal.aborted) setDecoded(buffer);
+      .then(({ buffer, kind }) => {
+        if (controller.signal.aborted) return;
+        setDecoded(buffer);
+        setDecodedKind(kind);
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
@@ -258,8 +265,8 @@ export function useGame(account: AccountApi): Game {
 
   // Re-slicing is cheap, so the toggle takes effect without fetching again.
   const clip = useMemo(
-    () => (decoded ? clipFor(decoded, settings.startMode) : null),
-    [decoded, settings.startMode],
+    () => (decoded ? clipFor(decoded, settings.startMode, decodedKind) : null),
+    [decoded, decodedKind, settings.startMode],
   );
 
   useEffect(() => {

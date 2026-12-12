@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
+import { clipFor } from '../src/audio/engine.ts';
 import { findEntryPoint, findHook, peaksForWindow, positionOf, secondsAt } from '../src/audio/scale.ts';
 import { STAGE_DURATIONS } from '../shared/types.ts';
 
@@ -135,4 +136,19 @@ test('hook mode stays distinct on a uniformly loud track', () => {
   // Modern pop is compressed flat; hook must not collapse onto the opening.
   const buffer = fakeBuffer(tone(30, 0.6));
   assert.notEqual(findHook(buffer, WINDOW), findEntryPoint(buffer, WINDOW));
+});
+
+test('a fetched song start opens at zero, not wherever the preview heuristic would skip to', () => {
+  // A quiet real opening followed by the song getting loud: findEntryPoint would
+  // skip past it on a preview, but a fetched intro already *is* the true start.
+  const sampleRate = 44100;
+  const quiet = tone(2, 0.1, sampleRate);
+  const loud = tone(18, 0.5, sampleRate);
+  const samples = new Float32Array(quiet.length + loud.length);
+  samples.set(quiet, 0);
+  samples.set(loud, quiet.length);
+  const buffer = fakeBuffer(samples, sampleRate);
+
+  assert.equal(clipFor(buffer, 'opening', 'intro').start, 0);
+  assert.ok(clipFor(buffer, 'opening', 'preview').start > 0, 'the preview heuristic should have skipped the quiet opening');
 });
