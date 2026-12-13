@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import type { Track } from '../shared/types.ts';
-import { buildIndex, MAX_RESULTS, mergeResults, searchTracks } from '../src/game/search.ts';
+import { buildIndex, MAX_RESULTS, matchGenre, mergeResults, searchTracks } from '../src/game/search.ts';
 
 function make(title: string, artist: string): Track {
   return {
@@ -122,4 +122,34 @@ test('the merged list stops at the cap', () => {
   const remote = Array.from({ length: 30 }, (_, n) => make(`Remote ${n}`, 'A'));
   const local = Array.from({ length: 30 }, (_, n) => make(`Local ${n}`, 'B'));
   assert.equal(mergeResults(remote, local).length, MAX_RESULTS);
+});
+
+const genres = [
+  { id: '0', label: 'Global hits' },
+  { id: '132', label: 'Pop' },
+  { id: '152', label: 'Rock' },
+  { id: '116', label: 'Rap/Hip Hop' },
+];
+
+test('a genre named outright is matched, whole word or exact', () => {
+  assert.equal(matchGenre(genres, 'rock')?.id, '152');
+  assert.equal(matchGenre(genres, 'Rock')?.id, '152');
+  assert.equal(matchGenre(genres, 'rap')?.id, '116');
+});
+
+test('a genre named by its second word still matches ("hip hop" for Rap/Hip Hop)', () => {
+  assert.equal(matchGenre(genres, 'hip hop')?.id, '116');
+});
+
+test('too short a query never guesses a genre', () => {
+  assert.equal(matchGenre(genres, 'po'), null);
+  assert.equal(matchGenre(genres, ''), null);
+});
+
+test('a song title that happens to start the same way is not mistaken for the genre', () => {
+  assert.equal(matchGenre(genres, 'popular'), null);
+});
+
+test('no genre fits, nothing is matched', () => {
+  assert.equal(matchGenre(genres, 'jazz'), null);
 });

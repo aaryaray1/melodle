@@ -1,4 +1,4 @@
-import type { Track } from '../../shared/types.ts';
+import type { Track, VariantOption } from '../../shared/types.ts';
 import { normalize, similarity, trackKey } from '../../shared/text.ts';
 
 export interface Searchable {
@@ -100,6 +100,26 @@ export function searchTracks(entries: Searchable[], query: string): Track[] {
   for (const { entry } of rest) take(entry);
 
   return picked;
+}
+
+const GENRE_MATCH_MIN = 3;
+
+/**
+ * A query that names a genre outright ("rock", "hip hop"), so the search box can
+ * browse that genre's own chart instead of guessing from title and artist text.
+ * The shortest label wins a tie ("pop" over "k-pop") since it is the plainer name.
+ */
+export function matchGenre(variants: VariantOption[], query: string): VariantOption | null {
+  const needle = normalize(query);
+  if (needle.length < GENRE_MATCH_MIN) return null;
+  let best: VariantOption | null = null;
+  for (const variant of variants) {
+    const label = normalize(variant.label);
+    // "Rap/Hip Hop" is named in full for "rap" and "hip hop" alike, not just its first word.
+    if (label !== needle && !label.startsWith(needle) && !label.includes(` ${needle}`)) continue;
+    if (!best || label.length < normalize(best.label).length) best = variant;
+  }
+  return best;
 }
 
 /**

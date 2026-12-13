@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { Track } from '../../shared/types.ts';
-import { buildIndex, mergeResults, searchTracks } from '../game/search.ts';
+import type { Track, VariantOption } from '../../shared/types.ts';
+import { buildIndex, matchGenre, mergeResults, searchTracks } from '../game/search.ts';
 import { api } from '../lib/api.ts';
 import { Cover } from './Cover.tsx';
 
@@ -12,6 +12,8 @@ interface Props {
   onGuess: (track: Track) => void;
   /** In the phone dock the field sits at the bottom, so results open upward, best match nearest the thumb. */
   opensUp?: boolean;
+  /** Genre chips, so typing one ("rock") browses that genre's own chart. */
+  genres?: VariantOption[];
 }
 
 /**
@@ -19,7 +21,7 @@ interface Props {
  * only selects it, shown in the field with its cover; Guess, or a second Enter,
  * sends it. A misclick costs nothing but picking again.
  */
-export function GuessBar({ tracks, disabled, isGuessed, onGuess, opensUp = false }: Props) {
+export function GuessBar({ tracks, disabled, isGuessed, onGuess, opensUp = false, genres = [] }: Props) {
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<Track | null>(null);
   const [active, setActive] = useState(0);
@@ -45,10 +47,37 @@ export function GuessBar({ tracks, disabled, isGuessed, onGuess, opensUp = false
       controller.abort();
     };
   }, [query]);
-  const matches = useMemo(
-    () => (remote && remote.query === query.trim() ? mergeResults(remote.tracks, local) : local),
-    [local, query, remote],
-  );
+
+  // Typing a genre outright ("rock") browses that genre's own chart; each one
+  // is fetched once per visit and kept, so switching back to it is instant.
+  const genreHit = useMemo(() => matchGenre(genres, query), [genres, query]);
+  const genrePools = useRef<Map<string, Track[]>>(new Map());
+  const [genreTracks, setGenreTracks] = useState<Track[]>([]);
+  useEffect(() => {
+    if (!genreHit) {
+      setGenreTracks([]);
+      return;
+    }
+    const cached = genrePools.current.get(genreHit.id);
+    if (cached) {
+      setGenreTracks(cached);
+      return;
+    }
+    const controller = new AbortController();
+    api
+      .pool('charts', genreHit.id, controller.signal)
+      .then((pool) => {
+        genrePools.current.set(genreHit.id, pool.tracks);
+        setGenreTracks(pool.tracks);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [genreHit]);
+
+  const matches = useMemo(() => {
+    const base = remote && remote.query === query.trim() ? mergeResults(remote.tracks, local) : local;
+    return genreHit ? mergeResults(genreTracks, base) : base;
+  }, [genreHit, genreTracks, local, query, remote]);
 
   useEffect(() => {
     setActive(0);

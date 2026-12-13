@@ -261,6 +261,7 @@ export default function App() {
               disabled={!game.clip}
               isGuessed={(track) => isGuessed(round.guesses, track)}
               onGuess={game.guess}
+              genres={account.me?.variants.charts ?? []}
             />
             <div className="skip-row">
               <button type="button" className="button" onClick={game.skip} disabled={!game.clip}>
